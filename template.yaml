@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Pocket Tutor SMS and USSD tutoring backend
+
+Parameters:
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+    Description: Google Gemini API key used by the Lambda function
+  GeminiModel:
+    Type: String
+    Default: gemini-2.0-flash
+    Description: Gemini model name
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        CACHE_TABLE_NAME: !Ref CacheTable
+        GEMINI_API_KEY: !Ref GeminiApiKey
+        GEMINI_MODEL: !Ref GeminiModel
+
+Resources:
+  CacheTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: PocketTutorCache
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: topic_tag
+          AttributeType: S
+      KeySchema:
+        - AttributeName: topic_tag
+          KeyType: HASH
+
+  PocketTutorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: lambda_function.lambda_handler
+      Policies:
+        - DynamoDBReadWritePolicy:
+            TableName: !Ref CacheTable
+      Events:
+        Webhook:
+          Type: Api
+          Properties:
+            Path: /webhook
+            Method: post
+
+Outputs:
+  WebhookUrl:
+    Description: API Gateway webhook URL for Africa's Talking SMS and USSD callbacks
+    Value: !Sub https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/webhook
+  CacheTableName:
+    Description: DynamoDB cache table name
+    Value: !Ref CacheTable
